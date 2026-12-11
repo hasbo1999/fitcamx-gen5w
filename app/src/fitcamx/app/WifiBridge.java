@@ -1539,14 +1539,43 @@ public class WifiBridge {
         return sb.toString();
     }
 
+    private ProbeResult probeShenshuSdEndpoint(String ip) {
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL("http://" + ip + "/sd/");
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setConnectTimeout(1500);
+            conn.setReadTimeout(1500);
+            conn.setRequestMethod("GET");
+            conn.setRequestProperty("Connection", "close");
+            int code = conn.getResponseCode();
+            DebugLogger.log("CAM_PROBE", "GET " + url + " -> " + code);
+            if (code == 200) {
+                String body = readShortBody(conn);
+                if (body.contains("Index of /sd/") || body.contains("norm/") || body.contains("emr/")) {
+                    return new ProbeResult(ip, CameraClient.SocType.HISILICON, 80,
+                            "Shenshu/Rexing HTTP /sd/ + RTSP /livestream/1 verified");
+                }
+            }
+        } catch (Exception e) {
+            DebugLogger.log("CAM_PROBE", ip + " /sd/ probe error: " + e.getMessage());
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+        return null;
+    }
+
     /**
      * Test HTTP response on candidate IP and identify camera chipset, trying remembered SoC first if known.
      */
     private ProbeResult probeCameraIp(String ip, boolean allowGenericFallback, String preferredSoc, int preferredPort) {
         if (ip == null || ip.isEmpty() || ip.equals("0.0.0.0")) return null;
 
-        // Fast-path for remembered non-Novatek SoCs (avoids 4.5s of Novatek port timeouts on JieLi/iCatch)
-        if ("JIELI".equals(preferredSoc)) {
+        // Fast-path for remembered non-Novatek SoCs (avoids 4.5s of Novatek port timeouts on JieLi/iCatch/Shenshu)
+        if ("HISILICON".equals(preferredSoc)) {
+            ProbeResult fastHs = probeShenshuSdEndpoint(ip);
+            if (fastHs != null) return fastHs;
+        } else if ("JIELI".equals(preferredSoc)) {
             ProbeResult fastJl = probeJieLiEndpoint(ip, allowGenericFallback);
             if (fastJl != null) return fastJl;
         } else if ("ICATCH".equals(preferredSoc)) {
@@ -1574,6 +1603,10 @@ public class WifiBridge {
 
         // 4. Probe iCatch / AIT Config.cgi
         r = probeICatchEndpoint(ip, allowGenericFallback);
+        if (r != null) return r;
+
+        // 4b. Probe Shenshu / Rexing HTTP /sd/ + RTSP /livestream/1 (thttpd)
+        r = probeShenshuSdEndpoint(ip);
         if (r != null) return r;
 
         // 5. Fallback test: ping root HTTP (ONLY when SSID explicitly matches dashcam or user-selected network)

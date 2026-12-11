@@ -319,7 +319,12 @@ public class CameraClient {
     }
 
     private void addHiSiliconUrls(List<String> list, boolean front) {
-        addUnique(list, "rtsp://" + cameraIp + ":" + RTSP_PORT + "/livestream/" + (front ? "1" : "2"));
+        if (front) {
+            addUnique(list, "rtsp://" + cameraIp + ":" + RTSP_PORT + "/livestream/1");
+        } else {
+            addUnique(list, "rtsp://" + cameraIp + ":" + RTSP_PORT + "/livestream/1");
+            addUnique(list, "rtsp://" + cameraIp + ":" + RTSP_PORT + "/livestream/2");
+        }
     }
 
     private static void addUnique(List<String> list, String url) {
@@ -350,6 +355,16 @@ public class CameraClient {
                 DebugLogger.log("CAM_LIVE", "Preparing live view for " + modeName
                         + " camera (viewMode=" + viewMode + ", resumeRec=" + resumeRecording + ") on " + cameraIp);
                 try {
+                    if (socType == SocType.HISILICON) {
+                        int camId = (viewMode == VIEW_REAR) ? 1 : 0;
+                        String ch = switchHisnetCamChannel(camId);
+                        List<String> candidates = new ArrayList<String>();
+                        addUnique(candidates, "rtsp://" + cameraIp + ":" + RTSP_PORT + "/livestream/" + ch);
+                        addHiSiliconUrls(candidates, viewMode != VIEW_REAR);
+                        DebugLogger.log("CAM_LIVE", "Shenshu/HiSilicon camid=" + camId + " -> " + candidates);
+                        postSuccess(callback, candidates);
+                        return;
+                    }
                     boolean switchedFast = false;
 
                     // Fast PIP channel switch when already in Movie Mode with matching recording state & supported cmd=3028
@@ -526,6 +541,15 @@ public class CameraClient {
             public void run() {
                 if (teardownActive) return;
                 try {
+                    if (socType == SocType.HISILICON) {
+                        int camId = (viewMode == VIEW_REAR) ? 1 : 0;
+                        String ch = switchHisnetCamChannel(camId);
+                        List<String> candidates = new ArrayList<String>();
+                        addUnique(candidates, "rtsp://" + cameraIp + ":" + RTSP_PORT + "/livestream/" + ch);
+                        addHiSiliconUrls(candidates, viewMode != VIEW_REAR);
+                        postSuccess(callback, candidates);
+                        return;
+                    }
                     if (socType == SocType.NOVATEK) {
                         if (supportsChannelSelect3028) {
                             try {
@@ -578,7 +602,7 @@ public class CameraClient {
         runAsync(new Runnable() {
             @Override
             public void run() {
-                if (teardownActive) return;
+                if (teardownActive || socType != SocType.NOVATEK) return;
                 try {
                     sendCgiCommand("2015", "0");
                 } catch (Exception ignored) {}
@@ -595,6 +619,10 @@ public class CameraClient {
             @Override
             public void run() {
                 if (teardownActive) return;
+                if (socType != SocType.NOVATEK) {
+                    postSuccess(callback, true);
+                    return;
+                }
                 try {
                     if (knownCameraMode != 2) {
                         // Stop recording BEFORE stopping liveview (avoids 980ms Status -13 stall on NT966xx)
@@ -632,11 +660,64 @@ public class CameraClient {
      * Note: Novatek NT966xx cameras REQUIRE stopping recording BEFORE stopping liveview,
      * then entering Playback mode (cmd=3001&par=2) and querying cmd=3015.
      */
+    private String switchHisnetCamChannel(int camId) {
+        try {
+            String url = "http://" + cameraIp + "/cgi-bin/hisnet/getcamchnl.cgi?&-camid=" + camId;
+            String resp = httpGetDirectTracked(url, 2000);
+            if (resp != null) {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("camchnl\\s*=\\s*\"([^\"]+)\"").matcher(resp);
+                if (m.find()) {
+                    return m.group(1).trim();
+                }
+            }
+        } catch (Exception e) {
+            DebugLogger.log("CAM_LIVE", "hisnet getcamchnl err: " + e.getMessage());
+        }
+        return "1";
+    }
+
+    private List<ClipItem> fetchShenshuSdClips() {
+        List<ClipItem> all = new ArrayList<ClipItem>();
+        java.util.Set<String> seen = new java.util.HashSet<String>();
+        String[] dirs = {
+                "/sd/norm/", "/sd/emr/", "/sd/photo/",
+                "/sd/back_norm/", "/sd/back_emr/", "/sd/back_photo/"
+        };
+        for (int i = 0; i < dirs.length && !teardownActive; i++) {
+            String dir = dirs[i];
+            try {
+                String url = "http://" + cameraIp + dir;
+                String html = httpGetDirectTracked(url, 4000);
+                List<ClipItem> found = XmlListParser.parseFileList(html, dir.substring(1));
+                for (int j = 0; j < found.size(); j++) {
+                    ClipItem item = found.get(j);
+                    if (item != null && item.name != null && seen.add(item.name)) {
+                        all.add(item);
+                    }
+                }
+            } catch (Exception e) {
+                DebugLogger.log("CAM_SD", "Shenshu dir " + dir + " error: " + e.getMessage());
+            }
+        }
+        XmlListParser.sortClipsDescending(all);
+        DebugLogger.log("CAM_SD", "Shenshu /sd/ returned " + all.size() + " media items");
+        return all;
+    }
+
     public void fetchClipList(final Callback<List<ClipItem>> callback) {
         runAsync(new Runnable() {
             @Override
             public void run() {
                 if (teardownActive) return;
+                if (socType == SocType.HISILICON) {
+                    List<ClipItem> clips = fetchShenshuSdClips();
+                    if (!clips.isEmpty()) {
+                        postSuccess(callback, clips);
+                    } else {
+                        postError(callback, new Exception("No media files found under http://" + cameraIp + "/sd/"));
+                    }
+                    return;
+                }
                 StringBuilder diagLog = new StringBuilder();
                 try {
                     // 1. Stop recording FIRST (cmd=2001&par=0) so cmd=2015&par=0 does not stall with Status -13
@@ -886,6 +967,18 @@ public class CameraClient {
             @Override
             public void run() {
                 if (teardownActive) return;
+                if (socType == SocType.HISILICON) {
+                    Boolean dual = null;
+                    try {
+                        String resp = httpGetDirectTracked("http://" + cameraIp + "/cgi-bin/hisnet/getcamnum.cgi?", 1500);
+                        if (resp != null && resp.contains("camnum=\"2\"")) {
+                            dual = Boolean.TRUE;
+                            DebugLogger.log("CAM_PROBE", "Dual-channel HiSilicon/Rexing confirmed via getcamnum.cgi");
+                        }
+                    } catch (Exception ignored) {}
+                    postSuccess(callback, dual);
+                    return;
+                }
                 String portPart = (httpPort > 0 && httpPort != 80) ? (":" + httpPort) : "";
                 Boolean detected = null;
 

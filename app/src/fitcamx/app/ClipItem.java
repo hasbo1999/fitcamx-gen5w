@@ -45,6 +45,7 @@ public class ClipItem implements Serializable {
         boolean readOnlyAttr = (attr > 0 && attr <= 0x3F && (attr & 0x01) != 0);
         this.isLocked = readOnlyAttr
                 || upperPath.contains("/RO/") || upperPath.contains("/EMR/") || upperPath.contains("/EVENT/")
+                || upperPath.contains("/BACK_EMR/")
                 || upperPath.contains("/RO_") || upperPath.contains("/EMR_") || upperPath.contains("/EVENT_")
                 || upperPath.startsWith("RO/") || upperPath.startsWith("EMR/") || upperPath.startsWith("EVENT/")
                 || upperPath.startsWith("RO_") || upperPath.startsWith("EMR_") || upperPath.startsWith("EVENT_");
@@ -97,7 +98,8 @@ public class ClipItem implements Serializable {
     public static boolean isRearFilename(String fullPath, String fileName) {
         if (fullPath != null) {
             String upPath = fullPath.replace('\\', '/').toUpperCase(Locale.US);
-            if (upPath.contains("/REAR/") || upPath.contains("_REAR/") || upPath.startsWith("REAR/")) {
+            if (upPath.contains("/REAR/") || upPath.contains("_REAR/") || upPath.startsWith("REAR/")
+                    || upPath.contains("/BACK_NORM/") || upPath.contains("/BACK_EMR/") || upPath.contains("/BACK_PHOTO/")) {
                 return true;
             }
         }
