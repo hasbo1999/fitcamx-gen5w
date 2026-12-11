@@ -1543,7 +1543,20 @@ public class MainActivity extends Activity {
 
     private int[] getEffectiveAvailableViewModes() {
         boolean effectiveFitcamxRear = isConnected && hasRearCamera;
-        return computeAvailableViewModes(effectiveFitcamxRear, hasOemRearCamera, forceExtraOemViews);
+        int[] modes = computeAvailableViewModes(effectiveFitcamxRear, hasOemRearCamera, forceExtraOemViews);
+        if (cameraClient != null && cameraClient.getSocType() == CameraClient.SocType.HISILICON) {
+            int count = 0;
+            for (int m : modes) {
+                if (m != CameraClient.VIEW_DUAL) count++;
+            }
+            int[] filtered = new int[count];
+            int idx = 0;
+            for (int m : modes) {
+                if (m != CameraClient.VIEW_DUAL) filtered[idx++] = m;
+            }
+            return filtered;
+        }
+        return modes;
     }
 
     private void loadSavedMirrorSettings() {

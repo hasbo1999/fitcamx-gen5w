@@ -9,6 +9,7 @@
   - Skips Novatek CGI (`cmd=2001/2015/3001/3028`) when connected to a HiSilicon/Shenshu dashcam.
   - Confirms dual-channel hardware via `/cgi-bin/hisnet/getcamnum.cgi?` (`camnum="2"`).
   - Switches Front ↔ Rear lenses via `/cgi-bin/hisnet/getcamchnl.cgi?&-camid=0|1` and streams over `rtsp://<ip>:554/livestream/1` (Shenshu Technologies RTSP `1.0.0`).
+  - Skips `DUAL (PIP)` in the View cycle for HiSilicon/Rexing units (since the C2B exposes only a single `/livestream/1` RTSP stream and cannot composite Front+Rear PIP in-camera; `FRONT → REAR` and OEM `SIDE-BY-SIDE` / `BACKUP` work directly).
 - **SD Card Clip Browser & Classification ([`CameraClient.java`](app/src/fitcamx/app/CameraClient.java), [`ClipItem.java`](app/src/fitcamx/app/ClipItem.java)):**
   - Indexes all 6 `thttpd` SD directories: `/sd/norm/`, `/sd/emr/`, `/sd/photo/`, `/sd/back_norm/`, `/sd/back_emr/`, and `/sd/back_photo/`.
   - Tags `/sd/back_norm/`, `/sd/back_emr/`, and `/sd/back_photo/` as **Rear**, and `/sd/back_emr/` as **Emergency/Locked**.
