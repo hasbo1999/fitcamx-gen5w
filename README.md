@@ -1,3 +1,25 @@
+# FITCAMX for Gen5W — Rexing Dashcam Fork (Rexing C2B)
+
+> [!IMPORTANT]
+> **Modified Fork for Rexing Dashcams (`rexing-c2b`):** This is a fork of [lemoyneiv/fitcamx-gen5w](https://github.com/lemoyneiv/fitcamx-gen5w) modified to support **Rexing** Wi-Fi dashcams (tested with a **Rexing C2B** on a **2023 Kia Sportage** Gen5W head unit running **NEMESIS v1.17.3** + `wireless.projection`).
+
+### What This Fork Changes for Rexing C2B (`HI3516CV610`)
+- **Camera Auto-Detection ([`WifiBridge.java`](app/src/fitcamx/app/WifiBridge.java)):** Probes `http://<ip>/sd/` (`thttpd/2.29` directory index) so Rexing/Shenshu units are detected cleanly instead of falling back to Novatek CGI (`403 Forbidden`).
+- **Front & Rear Live View ([`CameraClient.java`](app/src/fitcamx/app/CameraClient.java)):**
+  - Skips Novatek CGI (`cmd=2001/2015/3001/3028`) when connected to a HiSilicon/Shenshu dashcam.
+  - Confirms dual-channel hardware via `/cgi-bin/hisnet/getcamnum.cgi?` (`camnum="2"`).
+  - Switches Front ↔ Rear lenses via `/cgi-bin/hisnet/getcamchnl.cgi?&-camid=0|1` and streams over `rtsp://<ip>:554/livestream/1` (Shenshu Technologies RTSP `1.0.0`).
+- **SD Card Clip Browser & Classification ([`CameraClient.java`](app/src/fitcamx/app/CameraClient.java), [`ClipItem.java`](app/src/fitcamx/app/ClipItem.java)):**
+  - Indexes all 6 `thttpd` SD directories: `/sd/norm/`, `/sd/emr/`, `/sd/photo/`, `/sd/back_norm/`, `/sd/back_emr/`, and `/sd/back_photo/`.
+  - Tags `/sd/back_norm/`, `/sd/back_emr/`, and `/sd/back_photo/` as **Rear**, and `/sd/back_emr/` as **Emergency/Locked**.
+
+### Rexing C2B Notes & Tips
+- **Head-unit Wi-Fi prerequisite:** On Gen5W trims where Wi-Fi is disabled in stock software, install `wireless.projection` in NEMESIS Manager first to unlock `wlan0`.
+- **DHCP timeouts:** Make sure your phone is **not** connected to the `C2B_...` Wi-Fi network at the same time as the head unit (the camera's AP can stall DHCP leases when multiple clients connect). If Wi-Fi gets stuck, long-press **Exit** → **Exit & Bounce Connections** or power-cycle the dashcam.
+- **Building:** Run `./build.sh` (generates `dist/fitcamx-gen5w-v1.1.3-nemesis-package.zip` and `-usb.zip`). If you previously installed the upstream release, uninstall it first before installing this dev-signed build.
+
+---
+
 # FITCAMX for Gen5W (Hyundai / Kia / Genesis)
 
 ![Platform](https://img.shields.io/badge/Platform-Gen5W%20(Android%204.4.2%20KitKat%20API%2019)-blue.svg)
